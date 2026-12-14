@@ -100,8 +100,8 @@ def load_expenses():
 
     records = fetch_expenses()
 
-    # PostgreSQL returns a Pandas DataFrame.
     if records is None or records.empty:
+
         return pd.DataFrame(
             columns=[
                 "id",
@@ -128,16 +128,19 @@ def load_expenses():
 
 
 def format_rupees(value):
+
     return f"₹{float(value):,.2f}"
 
 
 def style_chart(fig):
+
     fig.update_layout(
         paper_bgcolor="#0B1120",
         plot_bgcolor="#0B1120",
         font_color="white",
         title_font_color="white"
     )
+
     return fig
 
 
@@ -292,7 +295,8 @@ elif page == "Add Expense":
 
     description = st.text_input(
         "Expense Description",
-        placeholder="Example: Lunch at restaurant"
+        placeholder="Example: Lunch at restaurant",
+        key="expense_description"
     )
 
     expense_date = st.date_input(
@@ -305,19 +309,29 @@ elif page == "Add Expense":
         PAYMENT_METHODS
     )
 
+    # ----------------------------------------------
+    # AI CATEGORY PREDICTION
+    # ----------------------------------------------
+
     if st.button("🤖 Predict Category Using AI"):
 
         if description.strip():
 
             try:
+
                 result = predict_category(description)
 
                 st.session_state["predicted_category"] = (
                     result["category"]
                 )
 
-                st.session_state["predicted_confidence"] = (
-                    result["confidence"]
+                st.session_state["predicted_confidence"] = min(
+                    max(float(result["confidence"]), 0.0),
+                    100.0
+                )
+
+                st.session_state["prediction_description"] = (
+                    description.strip()
                 )
 
                 st.success(
@@ -325,10 +339,18 @@ elif page == "Add Expense":
                 )
 
             except Exception as e:
+
                 st.error(f"Categorization failed: {e}")
 
         else:
-            st.warning("Please enter an expense description first.")
+
+            st.warning(
+                "Please enter an expense description first."
+            )
+
+    # ----------------------------------------------
+    # CATEGORY SELECTION
+    # ----------------------------------------------
 
     predicted_category = st.session_state.get(
         "predicted_category",
@@ -345,12 +367,56 @@ elif page == "Add Expense":
         )
     )
 
-    if "predicted_confidence" in st.session_state:
+    # ----------------------------------------------
+    # CATEGORY MATCH PERCENTAGE
+    # ----------------------------------------------
 
-        st.info(
-            f"AI Confidence: "
-            f"{st.session_state['predicted_confidence']:.2%}"
-        )
+    if (
+        "predicted_category" in st.session_state
+        and st.session_state.get("prediction_description")
+        == description.strip()
+    ):
+
+        predicted = st.session_state["predicted_category"]
+
+        if selected_category == predicted:
+
+            st.success(
+                "✅ Category Match: 100%"
+            )
+
+            st.progress(1.0)
+
+            st.caption(
+                "The selected category matches the AI-predicted category."
+            )
+
+        else:
+
+            confidence = st.session_state.get(
+                "predicted_confidence", 0
+            )
+
+            confidence = min(
+                max(float(confidence), 0.0),
+                100.0
+            )
+
+            st.warning(
+                f"Category does not match the AI prediction. "
+                f"AI predicted: {predicted} | "
+                f"Your selection: {selected_category}"
+            )
+
+            st.info(
+                f"AI Model Confidence: {confidence:.2f}%"
+            )
+
+            st.progress(confidence / 100)
+
+    # ----------------------------------------------
+    # SAVE EXPENSE
+    # ----------------------------------------------
 
     if st.button("💾 Save Expense"):
 
@@ -384,9 +450,15 @@ elif page == "Add Expense":
                     "predicted_confidence", None
                 )
 
+                st.session_state.pop(
+                    "prediction_description", None
+                )
+
             except Exception as e:
 
-                st.error(f"Unable to save expense: {e}")
+                st.error(
+                    f"Unable to save expense: {e}"
+                )
 
 
 # ==================================================
@@ -415,8 +487,11 @@ elif page == "View Expenses":
         )
 
         if selected_category == "All":
+
             display_df = df.copy()
+
         else:
+
             display_df = df[
                 df["category"] == selected_category
             ]
@@ -514,6 +589,7 @@ elif page == "Manage Expenses":
             selected_date = selected_expense["date"]
 
             if pd.isna(selected_date):
+
                 selected_date = pd.Timestamp.today()
 
             expense_date = st.date_input(
@@ -675,7 +751,6 @@ elif page == "Predictions":
 
         result = predict_next_month()
 
-        # Handle empty database or insufficient history messages.
         if not isinstance(result, dict):
 
             st.warning("Prediction result is unavailable.")
@@ -690,6 +765,7 @@ elif page == "Predictions":
             average = float(result["average_expense"])
             previous = float(result["previous_expense"])
             change = float(result["change"])
+
             change_percentage = float(
                 result["change_percentage"]
             )
@@ -796,7 +872,9 @@ elif page == "Predictions":
 
                 else:
 
-                    st.info("No valid monthly expense values available.")
+                    st.info(
+                        "No valid monthly expense values available."
+                    )
 
             else:
 
